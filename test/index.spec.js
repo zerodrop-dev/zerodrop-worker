@@ -317,8 +317,10 @@ describe("keyless allowance, enforced by default", () => {
     expect(notice.raw).toContain("ZeroDrop held an email from example.com to this inbox");
     expect(notice.raw).toContain("https://zerodrop.dev/keys");
     expect(notice.raw).toContain("ZERODROP_API_KEY");
+    // Callers reading over plain HTTP get their own next step: the prefix and the Bearer header.
+    expect(notice.raw).toContain("Authorization: Bearer <your key>");
     // The clients raise an error with `reason`: the same text, on one line.
-    expect(notice.reason).toMatch(/^ZeroDrop held an email from example\.com to this inbox\. The email was not stored\. Without an API key, one sender can reach 5 different inboxes a day, .* https:\/\/zerodrop\.dev\/keys .*counts toward your account's own limit of 300 emails a day instead\.$/);
+    expect(notice.reason).toMatch(/^ZeroDrop held an email from example\.com to this inbox\. The email was not stored\. Without an API key, one sender can reach 5 different inboxes a day, .* https:\/\/zerodrop\.dev\/keys .*counts toward your account's own limit of 300 emails a day instead\. Reading over plain HTTP\? Start each inbox name with your prefix and a hyphen \(zerodrop\.dev\/keys shows your prefix\), and send Authorization: Bearer <your key> when you read the inbox\.$/);
     expect(notice.reason).not.toMatch(/[\r\n]/);
     expect(notice.raw.replace(/^[\s\S]*?\r\n\r\n/, "").trim().split(/\s+/).join(" ")).toBe(notice.reason);
     // Nothing from the held message reaches the notice.

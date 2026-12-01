@@ -376,6 +376,11 @@ return {n, limit}
 // named only when it is a plain host name. Otherwise a header such as
 // <a@x.https://evil.example/keys> would put "https://evil.example/keys" into
 // every client's error message.
+//
+// The last paragraph is for callers that read inboxes over plain HTTP (curl,
+// their own code): ZERODROP_API_KEY means something only to ZeroDrop's
+// clients. The read API takes the key as a Bearer token, and a name under the
+// key's prefix is readable only with it.
 const HOST_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
 
 function noticePayload(to, domain, perAddress) {
@@ -388,6 +393,9 @@ function noticePayload(to, domain, perAddress) {
     `Get a free key at https://zerodrop.dev/keys and set it as ZERODROP_API_KEY. ZeroDrop's ` +
       `clients then start new inbox names with your key's prefix, and mail to those inboxes ` +
       `counts toward your account's own limit of ${thousands(KEY_LIMIT_PER_DAY)} emails a day instead.`,
+    `Reading over plain HTTP? Start each inbox name with your prefix and a hyphen ` +
+      `(zerodrop.dev/keys shows your prefix), and send Authorization: Bearer <your key> ` +
+      `when you read the inbox.`,
   ]);
 }
 
