@@ -753,6 +753,13 @@ describe("Workspaces", () => {
     expect(redis.inbox(name)[0].subject).toBe(SUBJECT);
   });
 
+  it("accepts the temp-mail SDK's name format on a Workspace domain, under the owner's prefix", async () => {
+    register();
+    const msg = await deliverTo(`sdk12345678@${WS}`);
+    expect(msg.rejected).toBeNull();
+    expect(redis.inbox("k7x2-sdk12345678")[0].subject).toBe(SUBJECT);
+  });
+
   it("accepts the docs' example names on a Workspace domain, where they're private", async () => {
     register();
     const msg = await deliverTo(`swift-x7k29ab@${WS}`);
@@ -1249,6 +1256,25 @@ describe("rejected before Redis", () => {
     expect(msg.rejected).toBe("This address is an example in ZeroDrop's docs. Use an inbox name of your own.");
     expect(redis.requests).toHaveLength(0);
     expect(logs.some((l) => l.includes(`Rejected mail to a docs example address inbox=${name.toLowerCase()} from`))).toBe(true);
+  });
+
+  it.each(["sdk0a1b2c3d", "sdkzzzzzzzz", "SDK12345678"])(
+    "rejects mail to the temp-mail SDK's inbox name %s on the shared domain",
+    async (name) => {
+      const msg = await deliver(name);
+      expect(msg.rejected).toBe("Mail to this address is not accepted");
+      expect(redis.requests).toHaveLength(0);
+      expect(
+        logs.some((l) => l.includes(`Rejected mail to a temp-mail SDK inbox sender=example.com inbox=${name.toLowerCase()}`))
+      ).toBe(true);
+    }
+  );
+
+  it("accepts names that only resemble the temp-mail SDK's", async () => {
+    for (const name of ["sdk1234567", "sdk123456789", "sdk-1234567", "xsdk1234567", "k7x2-sdk12345678"]) {
+      expect((await deliver(name)).rejected).toBeNull();
+      expect(redis.inbox(name)[0].subject).toBe(SUBJECT);
+    }
   });
 
   it("accepts names that only resemble an example", async () => {

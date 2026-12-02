@@ -93,7 +93,7 @@ npx wrangler secret put DOMAIN_MODE
 
 These are stored as encrypted secrets in Cloudflare — never in code or config files.
 
-**The keyless allowance doesn't apply on your own domain.** The worker counts only mail to `zerodrop-sandbox.online`, ZeroDrop's shared domain, so `CAP_ALLOWLIST`, `ALLOWLIST_UNTIL` and `ALLOWANCE_MODE` don't matter on a self-hosted instance. The account daily limit (300 emails a day, 3,000 for a Workspace) applies only to accounts recorded in Redis (`ns:{prefix}`), which a self-hosted instance has only if you add them; `ACCOUNT_LIMIT_MODE=off` turns it off. Rejecting the docs' example addresses (`EXAMPLE_INBOXES`) also applies only on `zerodrop-sandbox.online`. The size limit applies on every domain: emails over 1 MB are rejected, and `MAX_EMAIL_MB` in `src/index.js` sets it.
+**The keyless allowance doesn't apply on your own domain.** The worker counts only mail to `zerodrop-sandbox.online`, ZeroDrop's shared domain, so `CAP_ALLOWLIST`, `ALLOWLIST_UNTIL` and `ALLOWANCE_MODE` don't matter on a self-hosted instance. The account daily limit (300 emails a day, 3,000 for a Workspace) applies only to accounts recorded in Redis (`ns:{prefix}`), which a self-hosted instance has only if you add them; `ACCOUNT_LIMIT_MODE=off` turns it off. Rejecting the docs' example addresses (`EXAMPLE_INBOXES`) and a temp-mail SDK's inbox names (`TEMP_MAIL_SDK_NAME`) also applies only on `zerodrop-sandbox.online`. The size limit applies on every domain: emails over 1 MB are rejected, and `MAX_EMAIL_MB` in `src/index.js` sets it.
 
 ### 4. Deploy
 

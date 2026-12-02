@@ -105,8 +105,10 @@ data reaches Redis. The worker:
    domain is put in one canonical form (lower case, an internationalized name
    in its `xn--` form) before it's looked up. On the shared domain, mail to the
    fixed example addresses that ZeroDrop's READMEs, docs and blog posts show is
-   rejected, because anyone who reads the docs could read those inboxes; an
-   email over 1 MB is rejected on every domain. Mail to a Workspace's own domain
+   rejected, because anyone who reads the docs could read those inboxes, and so
+   is mail to the inbox names a public temp-mail SDK makes for throwaway
+   sign-ups (`sdk` and 8 letters or digits); an email over 1 MB is rejected on
+   every domain. Mail to a Workspace's own domain
    is filed under the owner's account prefix, so only the owner's key can read
    it, and only once the owner's account is confirmed active: if the domain or
    the account can't be looked up, the worker throws and stores nothing, rather
@@ -268,7 +270,7 @@ We will acknowledge receipt within 48 hours and aim to resolve critical issues w
 | Malformed recipient addresses | Validated at the worker and in the read API; only `[a-z0-9._+-]` names up to 64 characters are accepted |
 | Supply chain attack via Action | SHA pinning documented; worker source is auditable |
 | OTP theft | The TTL limits the exposure window (30 minutes, or a Workspace's own retention); the worker never logs codes or subject lines; on the free tier they're accessible to whoever knows the inbox name, and mail to the docs' fixed example addresses is rejected, so codes sent there by copying an example don't sit in an inbox everyone can find |
-| Spam and registration farming | Mail from platforms whose codes were being farmed is rejected outright. Without an API key, one sender can reach 5 different inboxes a day; mail past that is held and the inbox gets a notice instead; see Edge processing |
+| Spam and registration farming | Mail from platforms whose codes were being farmed is rejected outright, and so is mail to the inbox names a public temp-mail SDK makes for throwaway sign-ups. Without an API key, one sender can reach 5 different inboxes a day; mail past that is held and the inbox gets a notice instead; see Edge processing |
 | Shared domain blocklist | Free tier risk documented; Workspaces use a domain dedicated to your team |
 
 ---

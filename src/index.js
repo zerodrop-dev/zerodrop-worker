@@ -549,6 +549,19 @@ const EXAMPLE_INBOXES = new Set([
 ]);
 
 // ============================================
+// A TEMP-MAIL SDK'S INBOX NAMES
+// ============================================
+// A public temp-mail SDK, in ten languages, has offered zerodrop-sandbox.online
+// as one of its throwaway-inbox providers since September 2026. Its inboxes are
+// always "sdk" and 8 lowercase letters or digits, and what they receive is
+// sign-up codes from other services, a fresh inbox for each new account. No
+// ZeroDrop client makes such names (they start with an adjective, or with a
+// key's prefix), so mail to them on the shared domain is rejected before
+// anything is looked up. On a Workspace's domain the same name is filed under
+// the owner's prefix and accepted.
+const TEMP_MAIL_SDK_NAME = /^sdk[a-z0-9]{8}$/;
+
+// ============================================
 // SIZE LIMIT
 // ============================================
 // Test mail is small: in the logs for Nov 26 to Dec 1, 2026 (UTC), 236 stored
@@ -583,6 +596,12 @@ export default {
     if (toSandbox && EXAMPLE_INBOXES.has(inboxName)) {
       console.log(`[ZeroDrop] Rejected mail to a docs example address inbox=${inboxName} from ${from}`);
       message.setReject("This address is an example in ZeroDrop's docs. Use an inbox name of your own.");
+      return;
+    }
+    if (toSandbox && TEMP_MAIL_SDK_NAME.test(inboxName)) {
+      const { domain: sender } = capIdentity(message.headers.get("from"), from);
+      console.log(`[ZeroDrop] Rejected mail to a temp-mail SDK inbox sender=${sender} inbox=${inboxName}`);
+      message.setReject("Mail to this address is not accepted");
       return;
     }
     if (message.rawSize > MAX_EMAIL_BYTES) {
