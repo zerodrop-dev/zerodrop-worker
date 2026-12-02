@@ -401,12 +401,18 @@ function noticePayload(to, domain, perAddress) {
 
 // What an account's inbox receives in place of an email past the account's
 // daily limit (ACCOUNT DAILY LIMIT). Nothing from the held email either.
-function limitNoticePayload(to, limit) {
+// freeKey: the account is on a free key's limit, so the notice points to the
+// plans as well as to support. A Workspace, or an account with a limit of its
+// own, is pointed to support only. No plan or price is named, so the text
+// stays true when the plans change.
+function limitNoticePayload(to, limit, freeKey) {
   return heldNotice(to, "ZeroDrop held an email: this account's daily limit", [
     `ZeroDrop held an email to this inbox. The email was not stored.`,
     `This account's inboxes can receive ${thousands(limit)} emails a day, and they reached that ` +
       `today. The count starts again at 00:00 UTC.`,
-    `To raise the limit, write to support@zerodrop.dev.`,
+    freeKey
+      ? `To raise the limit, see the plans at https://zerodrop.dev/pricing or write to support@zerodrop.dev.`
+      : `To raise the limit, write to support@zerodrop.dev.`,
   ]);
 }
 
@@ -523,6 +529,37 @@ function tallySender(env, ctx, kind, domain) {
   ctx?.waitUntil?.(work);
 }
 
+// ============================================
+// THE DOCS' EXAMPLE ADDRESSES
+// ============================================
+// Fixed addresses that ZeroDrop's READMEs, docs and blog posts show as
+// examples. People copy them into their own tests, and phishing reaches them
+// too, so on the shared domain their inboxes collect strangers' one-time
+// codes and phishing, readable by anyone who reads the docs. Mail to them
+// there is rejected before anything is looked up. The k7x2- forms are a
+// closed prefix and were rejected already; listing them gives the clearer
+// reason. Add a name here when the docs start showing a new one. On a
+// Workspace's domain the same names are filed under the owner's prefix, so
+// they're private there and accepted.
+const EXAMPLE_INBOXES = new Set([
+  "swift-x7k29ab", "k7x2-swift-x7k29ab", "myapp-swift-x7k29ab",
+  "swift-x7k29", "swift-x7k29a", "k7x2-swift-x7k29a",
+  "swift-x7k2m", "k7x2-swift-x7k2m",
+  "signup-test-a91f",
+]);
+
+// ============================================
+// SIZE LIMIT
+// ============================================
+// Test mail is small: in the logs for Nov 26 to Dec 1, 2026 (UTC), 236 stored
+// emails had a median of 11 KB and a largest of 167 KB. Cloudflare passes on
+// up to 25 MiB, and Upstash's Free and Pay-as-you-go plans refuse any request
+// over 10 MB: a large email's own store, or a read of an inbox holding a few
+// large ones, since the read API fetches a whole inbox in one request.
+// Larger mail is rejected at SMTP before anything is looked up or read.
+const MAX_EMAIL_MB = 1;
+const MAX_EMAIL_BYTES = MAX_EMAIL_MB * 1024 * 1024;
+
 export default {
   async email(message, env, ctx) {
     const from = message.from;
@@ -543,6 +580,18 @@ export default {
       return;
     }
     const toSandbox = recipientDomain === SANDBOX_DOMAIN;
+    if (toSandbox && EXAMPLE_INBOXES.has(inboxName)) {
+      console.log(`[ZeroDrop] Rejected mail to a docs example address inbox=${inboxName} from ${from}`);
+      message.setReject("This address is an example in ZeroDrop's docs. Use an inbox name of your own.");
+      return;
+    }
+    if (message.rawSize > MAX_EMAIL_BYTES) {
+      console.log(
+        `[ZeroDrop] Rejected an email over ${MAX_EMAIL_MB} MB size=${Math.ceil(message.rawSize / 1024)} KB inbox=${inboxName} from ${from}`
+      );
+      message.setReject(`Message too large: ZeroDrop accepts emails up to ${MAX_EMAIL_MB} MB`);
+      return;
+    }
 
     // ============================================
     // WORKSPACE DOMAIN
@@ -688,7 +737,8 @@ export default {
       } else {
         // As with the allowance, the email itself is never parsed or stored.
         console.log(`[ZeroDrop] Held over the account limit ${state}`);
-        await store(env, inboxName, limitNoticePayload(to, limit), ttl);
+        const freeKey = limit === KEY_LIMIT_PER_DAY && !workspace && !ownRetention;
+        await store(env, inboxName, limitNoticePayload(to, limit, freeKey), ttl);
         return;
       }
     }

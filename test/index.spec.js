@@ -227,6 +227,7 @@ function message({
   plain = PLAIN,
   mime = null,
   subject = SUBJECT,
+  rawSize = null, // what Cloudflare reports, when a test needs a size the raw text doesn't have
 }) {
   const raw = rawHead + [
     `From: ${headerFrom}`,
@@ -241,7 +242,7 @@ function message({
     to,
     headers: new Headers({ from: headerFrom, to, subject, "message-id": "<msg-1@app.example.com>" }),
     raw: new Response(raw).body,
-    rawSize: raw.length,
+    rawSize: rawSize ?? raw.length,
     rejected: null,
     setReject(reason) {
       msg.rejected = reason;
@@ -565,7 +566,7 @@ describe("account daily limit", () => {
     expect(notice.reason).toBe(
       "ZeroDrop held an email to this inbox. The email was not stored. This account's inboxes can receive " +
         "300 emails a day, and they reached that today. The count starts again at 00:00 UTC. To raise the " +
-        "limit, write to support@zerodrop.dev."
+        "limit, see the plans at https://zerodrop.dev/pricing or write to support@zerodrop.dev."
     );
     expect(notice.raw.replace(/^[\s\S]*?\r\n\r\n/, "").trim().split(/\s+/).join(" ")).toBe(notice.reason);
     expect(JSON.stringify(notice)).not.toContain(CODE);
@@ -582,6 +583,8 @@ describe("account daily limit", () => {
     const shared = freshName("k7x2-swift");
     await deliver(shared);
     expect(redis.inbox(shared)[0].reason).toContain("can receive 3,000 emails a day");
+    // A Workspace is pointed to support, not to the plans.
+    expect(redis.inbox(shared)[0].reason).toMatch(/ To raise the limit, write to support@zerodrop\.dev\.$/);
   });
 
   it("counts an account with its own retention as a Workspace", async () => {
@@ -591,6 +594,10 @@ describe("account daily limit", () => {
     await deliver(name);
     expect(redis.inbox(name)[0].subject).toBe(SUBJECT);
     expect(redis.ttls.get(`inbox:${name}`)).toBe(86400);
+    const over = freshName("k7x2-swift");
+    await deliver(over);
+    expect(redis.inbox(over)[0].reason).toContain("can receive 3,000 emails a day");
+    expect(redis.inbox(over)[0].reason).not.toContain("zerodrop.dev/pricing");
   });
 
   it("takes one account's limit from limit:{namespace}, where 0 holds everything", async () => {
@@ -599,11 +606,28 @@ describe("account daily limit", () => {
     const name = freshName("k7x2-swift");
     await deliver(name);
     expect(redis.inbox(name)[0].reason).toContain("can receive 10 emails a day");
+    expect(redis.inbox(name)[0].reason).not.toContain("zerodrop.dev/pricing");
     redis.strings.set("limit:k7x2", "0");
     redis.strings.set(quotaKey(), "0");
     const paused = freshName("k7x2-swift");
     await deliver(paused);
     expect(redis.inbox(paused)[0].held).toBe(true);
+  });
+
+  it("points only an account on a free key's limit to the plans, not a Workspace limited to 300", async () => {
+    redis.strings.set("limit:k7x2", "300");
+    redis.strings.set("ttl:k7x2", "86400");
+    redis.strings.set(quotaKey(), "300");
+    const retained = freshName("k7x2-swift");
+    await deliver(retained);
+    expect(redis.inbox(retained)[0].reason).toContain("can receive 300 emails a day");
+    expect(redis.inbox(retained)[0].reason).not.toContain("zerodrop.dev/pricing");
+    redis.strings.delete("ttl:k7x2");
+    redis.strings.set(`domain:${WS}`, "k7x2");
+    const name = freshName();
+    await deliverTo(`${name}@${WS}`);
+    expect(redis.inbox(`k7x2-${name}`)[0].reason).toContain("can receive 300 emails a day");
+    expect(redis.inbox(`k7x2-${name}`)[0].reason).not.toContain("zerodrop.dev/pricing");
   });
 
   it("ignores a limit:{namespace} that isn't a number", async () => {
@@ -727,6 +751,13 @@ describe("Workspaces", () => {
     const name = freshName("k7x2-swift");
     await deliverTo(`${name}@QA.Example.`);
     expect(redis.inbox(name)[0].subject).toBe(SUBJECT);
+  });
+
+  it("accepts the docs' example names on a Workspace domain, where they're private", async () => {
+    register();
+    const msg = await deliverTo(`swift-x7k29ab@${WS}`);
+    expect(msg.rejected).toBeNull();
+    expect(redis.inbox("k7x2-swift-x7k29ab")[0].subject).toBe(SUBJECT);
   });
 
   it("files another account's prefix under the owner's, never the other account's", async () => {
@@ -1206,6 +1237,39 @@ describe("rejected before Redis", () => {
     const msg = await deliver("Not Valid!");
     expect(msg.rejected).toBe("Invalid recipient");
     expect(redis.requests).toHaveLength(0);
+  });
+
+  it.each([
+    "swift-x7k29ab", "k7x2-swift-x7k29ab", "myapp-swift-x7k29ab",
+    "swift-x7k29", "Swift-X7K29a", "k7x2-swift-x7k29a",
+    "swift-x7k2m", "k7x2-swift-x7k2m",
+    "signup-test-a91f",
+  ])("rejects mail to the docs' example address %s on the shared domain", async (name) => {
+    const msg = await deliver(name);
+    expect(msg.rejected).toBe("This address is an example in ZeroDrop's docs. Use an inbox name of your own.");
+    expect(redis.requests).toHaveLength(0);
+    expect(logs.some((l) => l.includes(`Rejected mail to a docs example address inbox=${name.toLowerCase()} from`))).toBe(true);
+  });
+
+  it("accepts names that only resemble an example", async () => {
+    for (const name of ["swift-x7k29abc", "swift-x7k2", "x7k29ab"]) {
+      expect((await deliver(name)).rejected).toBeNull();
+      expect(redis.inbox(name)[0].subject).toBe(SUBJECT);
+    }
+  });
+
+  it("rejects an email over 1 MB on any domain, and stores one of exactly 1 MB", async () => {
+    const big = freshName();
+    const msg = await deliver(big, { rawSize: 1024 * 1024 + 1 });
+    expect(msg.rejected).toBe("Message too large: ZeroDrop accepts emails up to 1 MB");
+    expect(logs.some((l) => l.includes(`Rejected an email over 1 MB size=1025 KB inbox=${big} from`))).toBe(true);
+    const toWorkspace = message({ to: "anyone@qa.example", rawSize: 25 * 1024 * 1024 });
+    await worker.email(toWorkspace, baseEnv, { waitUntil() {} });
+    expect(toWorkspace.rejected).toBe("Message too large: ZeroDrop accepts emails up to 1 MB");
+    expect(redis.requests).toHaveLength(0);
+    const fits = freshName();
+    expect((await deliver(fits, { rawSize: 1024 * 1024 })).rejected).toBeNull();
+    expect(redis.inbox(fits)[0].subject).toBe(SUBJECT);
   });
 });
 
