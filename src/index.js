@@ -601,7 +601,7 @@ export default {
     if (toSandbox && TEMP_MAIL_SDK_NAME.test(inboxName)) {
       const { domain: sender } = capIdentity(message.headers.get("from"), from);
       console.log(`[ZeroDrop] Rejected mail to a temp-mail SDK inbox sender=${sender} inbox=${inboxName}`);
-      message.setReject("Mail to this address is not accepted");
+      message.setReject("Mail to this address is not accepted. If you're testing your own app, use a different inbox name.");
       return;
     }
     if (message.rawSize > MAX_EMAIL_BYTES) {

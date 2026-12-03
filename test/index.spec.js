@@ -1262,7 +1262,9 @@ describe("rejected before Redis", () => {
     "rejects mail to the temp-mail SDK's inbox name %s on the shared domain",
     async (name) => {
       const msg = await deliver(name);
-      expect(msg.rejected).toBe("Mail to this address is not accepted");
+      expect(msg.rejected).toBe(
+        "Mail to this address is not accepted. If you're testing your own app, use a different inbox name."
+      );
       expect(redis.requests).toHaveLength(0);
       expect(
         logs.some((l) => l.includes(`Rejected mail to a temp-mail SDK inbox sender=example.com inbox=${name.toLowerCase()}`))
