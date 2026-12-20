@@ -1234,11 +1234,14 @@ describe("encryption at rest", () => {
 });
 
 describe("rejected before Redis", () => {
-  it.each(["noreply@sc.mail.deepseek.com", "noreply@tm.openai.com"])("rejects blocked senders (%s)", async (from) => {
-    const msg = await deliver(freshName(), { from });
-    expect(msg.rejected).toBe("Mail from this sender is not accepted");
-    expect(redis.requests).toHaveLength(0);
-  });
+  it.each(["noreply@sc.mail.deepseek.com", "noreply@tm.openai.com", "security@mail.instagram.com"])(
+    "rejects blocked senders (%s)",
+    async (from) => {
+      const msg = await deliver(freshName(), { from });
+      expect(msg.rejected).toBe("Mail from this sender is not accepted");
+      expect(redis.requests).toHaveLength(0);
+    }
+  );
 
   it("rejects malformed recipients", async () => {
     const msg = await deliver("Not Valid!");

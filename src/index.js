@@ -484,14 +484,16 @@ function capIdentity(headerFrom, envelopeFrom) {
 // Platforms whose verification codes were being farmed through free inboxes:
 // one fresh inbox per signup, spread thinly enough that the hourly cap never
 // saw a burst. OpenAI's were farmed by an automated ChatGPT registration run
-// in August 2026. Nobody testing their own app needs mail from these senders,
-// so it is rejected outright, on the shared domain and on Workspace domains
-// alike. Matched on the parent domain of the header From, so
-// sc.mail.deepseek.com counts as deepseek.com. Public on purpose: what we
-// refuse can be public; who we exempt cannot.
+// in August 2026. Instagram's were farmed in December 2026: the daily
+// allowance held 190 of 202 emails, but 12 got through. Nobody testing their
+// own app needs mail from these senders, so it is rejected outright, on the
+// shared domain and on Workspace domains alike. Matched on the parent domain
+// of the header From, so sc.mail.deepseek.com counts as deepseek.com. Public
+// on purpose: what we refuse can be public; who we exempt cannot.
 const SENDER_BLOCKLIST = new Set([
   "deepseek.com",
   "eazo.ai",
+  "instagram.com",
   "miraimindjp.com",
   "openai.com",
   "platoapp.com",
